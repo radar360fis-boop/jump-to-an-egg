@@ -1,0 +1,126 @@
+{
+	"name": "JumpToAnEgg",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"$className": "ReplicatedStorage",
+			"Shared": {
+				"$className": "Folder",
+				"Constants": { "$path": "src/ReplicatedStorage/Shared/Constants.luau" },
+				"Types": { "$path": "src/ReplicatedStorage/Shared/Types.luau" },
+				"Utils": { "$path": "src/ReplicatedStorage/Shared/Utils.luau" },
+				"EggData": { "$path": "src/ReplicatedStorage/Shared/EggData.luau" }
+			},
+			"Remotes": {
+				"$className": "Folder",
+				"GetPlayerData": { "$className": "RemoteFunction" },
+				"TrainStrength": { "$className": "RemoteEvent" },
+				"TrainSpeed": { "$className": "RemoteEvent" },
+				"ClaimEgg": { "$className": "RemoteEvent" },
+				"StealEgg": { "$className": "RemoteEvent" },
+				"ActivateShield": { "$className": "RemoteEvent" },
+				"FuseCreatures": { "$className": "RemoteEvent" },
+				"Rebirth": { "$className": "RemoteEvent" },
+				"PurchaseGamepass": { "$className": "RemoteEvent" },
+				"DataUpdated": { "$className": "RemoteEvent" },
+				"DisasterStarted": { "$className": "RemoteEvent" },
+				"DisasterEnded": { "$className": "RemoteEvent" },
+				"ShowNotification": { "$className": "RemoteEvent" },
+				"RequestLeaderboard": { "$className": "RemoteFunction" },
+				"EggCollected": { "$className": "RemoteEvent" },
+				"EggHatched": { "$className": "RemoteEvent" },
+				"BiomeUnlocked": { "$className": "RemoteEvent" },
+				"ChaserAlert": { "$className": "RemoteEvent" },
+				"SquatProgress": { "$className": "RemoteEvent" },
+				"WeightEquipped": { "$className": "RemoteEvent" }
+			},
+			"ClientModules": {
+				"$className": "Folder",
+				"FrogLocomotion": { "$path": "src/ReplicatedStorage/ClientModules/FrogLocomotion.luau" },
+				"SquatTraining": { "$path": "src/ReplicatedStorage/ClientModules/SquatTraining.luau" },
+				"UIController": { "$path": "src/ReplicatedStorage/ClientModules/UIController.luau" },
+				"EggUI": { "$path": "src/ReplicatedStorage/ClientModules/EggUI.luau" },
+				"BiomeUI": { "$path": "src/ReplicatedStorage/ClientModules/BiomeUI.luau" },
+				"CollectionUI": { "$path": "src/ReplicatedStorage/ClientModules/CollectionUI.luau" },
+				"NotificationSystem": { "$path": "src/ReplicatedStorage/ClientModules/NotificationSystem.luau" },
+				"ChaserUI": { "$path": "src/ReplicatedStorage/ClientModules/ChaserUI.luau" },
+				"DisasterUI": { "$path": "src/ReplicatedStorage/ClientModules/DisasterUI.luau" }
+			},
+			"Assets": {
+				"$className": "Folder",
+				"Animations": { "$className": "Folder" },
+				"Sounds": { "$className": "Folder" },
+				"Effects": { "$className": "Folder" }
+			}
+		},
+		"ServerScriptService": {
+			"$className": "ServerScriptService",
+			"GameManager": { "$path": "src/ServerScriptService/GameManager.luau" },
+			"PlayerDataManager": { "$path": "src/ServerScriptService/PlayerDataManager.luau" },
+			"MapBuilder": { "$path": "src/ServerScriptService/MapBuilder.luau" },
+			"EggSystem": { "$path": "src/ServerScriptService/EggSystem.luau" },
+			"TrainingSystem": { "$path": "src/ServerScriptService/TrainingSystem.luau" },
+			"CreatureSystem": { "$path": "src/ServerScriptService/CreatureSystem.luau" },
+			"BiomeSystem": { "$path": "src/ServerScriptService/BiomeSystem.luau" },
+			"ChaserSystem": { "$path": "src/ServerScriptService/ChaserSystem.luau" },
+			"DisasterSystem": { "$path": "src/ServerScriptService/DisasterSystem.luau" },
+			"StealingSystem": { "$path": "src/ServerScriptService/StealingSystem.luau" },
+			"GamepassSystem": { "$path": "src/ServerScriptService/GamepassSystem.luau" },
+			"RebirthSystem": { "$path": "src/ServerScriptService/RebirthSystem.luau" },
+			"LeaderboardSystem": { "$path": "src/ServerScriptService/LeaderboardSystem.luau" }
+		},
+		"ServerStorage": {
+			"$className": "ServerStorage",
+			"Modules": {
+				"$className": "Folder",
+				"DataStore": { "$path": "src/ServerStorage/Modules/DataStore.luau" },
+				"ProfileService": { "$path": "src/ServerStorage/Modules/ProfileService.luau" },
+				"RarityCalculator": { "$path": "src/ServerStorage/Modules/RarityCalculator.luau" },
+				"EconomyHelper": { "$path": "src/ServerStorage/Modules/EconomyHelper.luau" }
+			},
+			"ChaserModels": { "$className": "Folder" },
+			"EggModels": { "$className": "Folder" },
+			"PlatformModels": { "$className": "Folder" },
+			"EffectTemplates": { "$className": "Folder" }
+		},
+		"StarterPlayer": {
+			"$className": "StarterPlayer",
+			"StarterPlayerScripts": {
+				"$className": "StarterPlayerScripts",
+				"MainClient": { "$path": "src/StarterPlayerScripts/MainClient.luau" },
+				"InputHandler": { "$path": "src/StarterPlayerScripts/InputHandler.luau" },
+				"CameraController": { "$path": "src/StarterPlayerScripts/CameraController.luau" }
+			},
+			"StarterCharacterScripts": {
+				"$className": "StarterCharacterScripts",
+				"CharacterSetup": { "$path": "src/StarterCharacterScripts/CharacterSetup.luau" },
+				"FrogMovement": { "$path": "src/StarterCharacterScripts/FrogMovement.luau" },
+				"SquatAnimator": { "$path": "src/StarterCharacterScripts/SquatAnimator.luau" },
+				"WeightVisuals": { "$path": "src/StarterCharacterScripts/WeightVisuals.luau" }
+			}
+		},
+		"StarterGui": {
+			"$className": "StarterGui",
+			"MainHUD": { "$path": "src/StarterGui/MainHUD.luau" },
+			"TrainingUI": { "$path": "src/StarterGui/TrainingUI.luau" },
+			"EggInventoryUI": { "$path": "src/StarterGui/EggInventoryUI.luau" },
+			"BiomeProgressUI": { "$path": "src/StarterGui/BiomeProgressUI.luau" },
+			"CollectionUI": { "$path": "src/StarterGui/CollectionUI.luau" },
+			"GamepassShopUI": { "$path": "src/StarterGui/GamepassShopUI.luau" },
+			"RebirthUI": { "$path": "src/StarterGui/RebirthUI.luau" },
+			"SettingsUI": { "$path": "src/StarterGui/SettingsUI.luau" },
+			"NotificationContainer": { "$path": "src/StarterGui/NotificationContainer.luau" },
+			"ChaserWarningUI": { "$path": "src/StarterGui/ChaserWarningUI.luau" },
+			"DisasterWarningUI": { "$path": "src/StarterGui/DisasterWarningUI.luau" }
+		},
+		"Workspace": {
+			"$className": "Workspace",
+			"Map": { "$className": "Folder" },
+			"PlayerBases": { "$className": "Folder" },
+			"EggNests": { "$className": "Folder" },
+			"Chasers": { "$className": "Folder" },
+			"DisasterZone": { "$className": "Folder" },
+			"TrainingArea": { "$className": "Folder" }
+		}
+	}
+}
