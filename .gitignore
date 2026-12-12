@@ -1,0 +1,14 @@
+# Configuração local de ferramentas (caminhos da máquina, não do projeto)
+.claude/settings.local.json
+
+# Roblox / Rojo
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+sourcemap.json
+
+# Sistema
+.DS_Store
+Thumbs.db
+__pycache__/
