@@ -190,8 +190,8 @@ function FrogLocomotion.StartSquat()
 		TweenService:Create(camera, TweenInfo.new(0.2), { CFrame = camera.CFrame * CFrame.Angles(math.rad(-5), 0, 0) }):Play()
 	end
 
-	-- Notify server for training tracking
-	Remotes.SquatProgress:FireServer(true)
+	-- Notify server for training tracking (new format with state)
+	Remotes.SquatProgress:FireServer({ mobileJump = false, state = "began" })
 end
 
 -- Release squat (execute jump)
@@ -233,12 +233,12 @@ function FrogLocomotion.ReleaseSquat()
 	lastJumpTime = tick()
 	task.wait(SETTINGS.landingLag)
 
-	-- Notify server
-	Remotes.SquatProgress:FireServer(false)
+	-- Notify server (new format with state)
+	Remotes.SquatProgress:FireServer({ mobileJump = false, state = "ended" })
 
-	-- Check if we completed a full squat (for training)
+	-- Check if we completed a full squat (for training) - server validates hold duration
 	if chargeTime >= 0.5 then
-		Remotes.SquatProgress:FireServer("completed")
+		-- Server will handle validation and reward
 	end
 end
 

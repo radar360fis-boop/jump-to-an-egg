@@ -72,10 +72,16 @@ local WEIGHTS = {
 	},
 }
 
--- Player squat state
+-- Server-side squat validation constants
+local MIN_SQUAT_DURATION = 0.5 -- Minimum time holding squat (seconds)
+local MAX_SQUAT_DURATION = 3.0 -- Maximum time to hold before auto-complete
+local SQUAT_RATE_LIMIT = 0.8   -- Minimum time between completed squats (seconds)
+
+-- Player squat state (server-authoritative)
 local playerSquatState: { [Player]: {
 	count: number,
 	lastSquatTime: number,
+	squatStartTime: number,      -- os.clock() when squat started
 	isSquatting: boolean,
 	currentWeightId: string,
 	equippedWeight: typeof(WEIGHTS)[1],
@@ -86,9 +92,9 @@ local playerSquatState: { [Player]: {
 function TrainingSystem.Initialize()
 	print("[TrainingSystem] Initializing...")
 
-	-- Listen for squat input from clients
-	Remotes.SquatProgress.OnServerEvent:Connect(function(player: Player, isSquatting: boolean)
-		TrainingSystem.HandleSquatInput(player, isSquatting)
+	-- Listen for squat input from clients (state changes: began/ended)
+	Remotes.SquatProgress.OnServerEvent:Connect(function(player: Player, data: any)
+		TrainingSystem.HandleSquatInput(player, data)
 	end)
 
 	-- Weight equip request
@@ -99,13 +105,14 @@ function TrainingSystem.Initialize()
 	print("[TrainingSystem] Initialized")
 end
 
--- Handle squat input (from client animation)
-function TrainingSystem.HandleSquatInput(player: Player, isSquatting: boolean)
+-- Handle squat input (from client animation) - Server validates timing
+function TrainingSystem.HandleSquatInput(player: Player, data: any)
 	local state = playerSquatState[player]
 	if not state then
 		state = {
 			count = 0,
 			lastSquatTime = 0,
+			squatStartTime = 0,
 			isSquatting = false,
 			currentWeightId = "none",
 			equippedWeight = WEIGHTS[1],
@@ -114,40 +121,80 @@ function TrainingSystem.HandleSquatInput(player: Player, isSquatting: boolean)
 		playerSquatState[player] = state
 	end
 
-	local now = tick()
+	local now = os.clock() -- Use os.clock() for precise server-side timing
+
+	-- Handle different data formats from client
+	local isSquatting: boolean
+	local isMobileJump = false
+
+	if type(data) == "table" then
+		-- New format from mobile/UIController: { mobileJump = true, state = "began"/"ended" }
+		if data.mobileJump then
+			isMobileJump = true
+			isSquatting = (data.state == "began")
+		else
+			isSquatting = data.isSquatting or false
+		end
+	elseif type(data) == "boolean" then
+		-- Legacy format from FrogLocomotion: true/false
+		isSquatting = data
+	else
+		return -- Invalid data
+	end
 
 	if isSquatting and not state.isSquatting then
-		-- Started squat (going down)
+		-- Started squat (going down) - record server time
 		state.isSquatting = true
+		state.squatStartTime = now
+		-- Notify client squat started (for UI feedback)
+		Remotes.SquatProgress:FireClient(player, true)
+
 	elseif not isSquatting and state.isSquatting then
-		-- Completed squat (came back up)
+		-- Completed squat (came back up) - VALIDATE on server
+		local holdDuration = now - state.squatStartTime
 		state.isSquatting = false
 
-		-- Debounce: minimum 0.8 seconds per squat
-		if now - state.lastSquatTime < 0.8 then
+		-- Validate minimum hold duration (prevent tap-spam)
+		if holdDuration < MIN_SQUAT_DURATION then
+			Remotes.SquatProgress:FireClient(player, false) -- Squat too short
 			return
 		end
+
+		-- Validate rate limit (minimum time between completed squats)
+		if now - state.lastSquatTime < SQUAT_RATE_LIMIT then
+			Remotes.SquatProgress:FireClient(player, false) -- Too fast
+			return
+		end
+
+		-- Validate maximum hold duration (auto-complete if held too long)
+		if holdDuration > MAX_SQUAT_DURATION then
+			holdDuration = MAX_SQUAT_DURATION
+		end
+
 		state.lastSquatTime = now
 
-		-- Process completed squat
-		TrainingSystem.ProcessSquat(player, state)
+		-- Process completed squat with validated hold duration
+		TrainingSystem.ProcessSquat(player, state, holdDuration)
 	end
 end
 
--- Process a completed squat
-function TrainingSystem.ProcessSquat(player: Player, state: typeof(playerSquatState)[Player])
+-- Process a completed squat (server-authoritative with validated hold duration)
+function TrainingSystem.ProcessSquat(player: Player, state: typeof(playerSquatState)[Player], holdDuration: number)
 	local playerData = PlayerDataManager.GetPlayerData(player)
 	if not playerData then return end
 
 	state.count += 1
 
-	-- Calculate gain
+	-- Calculate gain - optionally scale with hold duration (longer hold = slightly more gain)
 	local baseGain = Constants.STRENGTH_GAIN_PER_TRAIN
 	local weightMultiplier = state.equippedWeight.multiplier
 	local levelMultiplier = 1 + (playerData.strengthLevel - 1) * 0.1
 	local rebirthMultiplier = playerData.rebirthMultiplier
 
-	local totalGain = math.floor(baseGain * weightMultiplier * levelMultiplier * rebirthMultiplier)
+	-- Small bonus for longer holds (capped at 1.2x for MAX_SQUAT_DURATION)
+	local holdBonus = 1.0 + math.clamp((holdDuration - MIN_SQUAT_DURATION) / (MAX_SQUAT_DURATION - MIN_SQUAT_DURATION), 0, 1) * 0.2
+
+	local totalGain = math.floor(baseGain * weightMultiplier * levelMultiplier * rebirthMultiplier * holdBonus)
 
 	-- Apply strength gain
 	playerData.strength += totalGain
@@ -174,6 +221,7 @@ function TrainingSystem.ProcessSquat(player: Player, state: typeof(playerSquatSt
 		count = state.count,
 		gain = totalGain,
 		totalGain = state.sessionGain,
+		holdDuration = holdDuration, -- Send back validated hold time
 		weightName = state.equippedWeight.name,
 		weightMultiplier = state.equippedWeight.multiplier,
 		currentStrength = playerData.strength,

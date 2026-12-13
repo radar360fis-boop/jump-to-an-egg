@@ -20,6 +20,9 @@ local EggSystem = {}
 local activeEggs: { [string]: { model: Model, eggData: Types.EggData, nestModel: Model } } = {}
 local eggRespawnTimers: { [string]: number } = {}
 
+-- Fast respawn delay when egg returns (player caught/died/stolen)
+local FAST_RESPAWN_DELAY = 10 -- seconds
+
 -- Initialize
 function EggSystem.Initialize()
 	print("[EggSystem] Initializing...")
@@ -59,10 +62,10 @@ end
 
 -- Spawn a random egg in a biome
 function EggSystem.SpawnRandomEggInBiome(biomeId: number)
-	local eggId = EggData.GetRandomEggForBiome(biomeId)
-	if not eggId then return end
+	local eggTypeId = EggData.GetRandomEggForBiome(biomeId)
+	if not eggTypeId then return end
 
-	local eggInfo = EggData.GetEgg(eggId)
+	local eggInfo = EggData.GetEgg(eggTypeId)
 	if not eggInfo then return end
 
 	-- Find a nest for this egg
@@ -75,7 +78,7 @@ function EggSystem.SpawnRandomEggInBiome(biomeId: number)
 		if metadata then
 			local nestEggId = metadata:FindFirstChild("EggId") :: StringValue?
 			local respawnTime = metadata:FindFirstChild("RespawnTime") :: NumberValue?
-			if nestEggId and nestEggId.Value == eggId then
+			if nestEggId and nestEggId.Value == eggTypeId then
 				if respawnTime and respawnTime.Value <= tick() then
 					table.insert(availableNests, nest)
 				end
@@ -91,9 +94,12 @@ function EggSystem.SpawnRandomEggInBiome(biomeId: number)
 
 	if not base or not eggVisual then return end
 
-	-- Create egg data
+	-- Generate unique instance ID for this egg spawn
+	local instanceId = Utils.formatNumber(tick()) .. "_" .. math.random(1000, 9999)
+
+	-- Create egg data - store typeId for hatch lookup, instanceId for collection
 	local eggData: Types.EggData = {
-		id = Utils.formatNumber(tick()) .. "_" .. math.random(1000, 9999),
+		id = instanceId,
 		name = eggInfo.name,
 		rarity = eggInfo.rarity,
 		biome = biomeId,
@@ -106,44 +112,74 @@ function EggSystem.SpawnRandomEggInBiome(biomeId: number)
 		ownerId = nil,
 		isStolen = false,
 		stolenFrom = nil,
+		typeId = eggTypeId, -- Store EggData ID for reliable hatch lookup
 	}
 
 	-- Update visual
 	eggVisual.Transparency = 0
 	eggVisual.Color = Constants.RARITY_COLORS[eggInfo.rarity] or Color3.new(1, 1, 1)
 
-	-- Add collection prompt
+	-- Add collection prompt - send instanceId (unique) not typeId
 	local prompt = base:FindFirstChild("ProximityPrompt") :: ProximityPrompt?
 	if prompt then
 		prompt.ObjectText = eggInfo.name
 		prompt.Enabled = true
+		-- Store instanceId in prompt for client to send back
+		local instanceIdValue = prompt:FindFirstChild("InstanceId") :: StringValue?
+		if not instanceIdValue then
+			instanceIdValue = Instance.new("StringValue")
+			instanceIdValue.Name = "InstanceId"
+			instanceIdValue.Parent = prompt
+		end
+		instanceIdValue.Value = instanceId
 	end
 
-	-- Store active egg
-	activeEggs[eggData.id] = {
+	-- Store active egg keyed by instanceId
+	activeEggs[instanceId] = {
 		model = eggVisual,
 		eggData = eggData,
 		nestModel = nest,
 	}
 
-	-- Update nest respawn time
+	-- Update nest respawn time (normal 5 min)
 	local metadata = nest:FindFirstChild("Metadata")
 	if metadata then
 		local respawnTime = metadata:FindFirstChild("RespawnTime") :: NumberValue?
 		if respawnTime then
 			respawnTime.Value = tick() + Constants.EGG_SPAWN_INTERVAL * 5 -- 5 min respawn
 		end
+		-- Store current instanceId on nest for reference
+		local currentInstanceId = metadata:FindFirstChild("CurrentInstanceId") :: StringValue?
+		if not currentInstanceId then
+			currentInstanceId = Instance.new("StringValue")
+			currentInstanceId.Name = "CurrentInstanceId"
+			currentInstanceId.Parent = metadata
+		end
+		currentInstanceId.Value = instanceId
 	end
 
 	-- Notify clients
-	Remotes.EggCollected:FireAllClients(eggData.id, eggData)
+	Remotes.EggCollected:FireAllClients(instanceId, eggData)
 
-	print(`[EggSystem] Spawned {eggInfo.name} ({eggInfo.rarity}) in biome {biomeId}`)
+	print(`[EggSystem] Spawned {eggInfo.name} ({eggInfo.rarity}) in biome {biomeId} (instance: {instanceId})`)
 end
 
--- Claim egg (player collects)
+-- Claim egg (player collects) - accepts instanceId, falls back to typeId+biome search
 function EggSystem.ClaimEgg(player: Player, eggId: string)
+	-- First try direct instanceId lookup
 	local activeEgg = activeEggs[eggId]
+
+	-- Fallback: search by typeId + biome + no owner (in case client sent typeId)
+	if not activeEgg then
+		for instanceId, egg in pairs(activeEggs) do
+			if (egg.eggData.typeId == eggId or egg.eggData.name == eggId) and not egg.eggData.ownerId then
+				activeEgg = egg
+				eggId = instanceId -- Use correct instanceId for cleanup
+				break
+			end
+		end
+	end
+
 	if not activeEgg then
 		Remotes.ShowNotification:FireClient(player, {
 			type = "Error",
@@ -212,14 +248,23 @@ function EggSystem.ClaimEgg(player: Player, eggId: string)
 		end
 	end
 
-	-- Set respawn timer
+	-- Set normal respawn timer (5 min) - will be overridden to fast if player dies/loses egg
 	eggRespawnTimers[eggId] = tick() + Constants.EGG_SPAWN_INTERVAL * 5
 
 	-- Remove from active
 	activeEggs[eggId] = nil
 
+	-- Clear nest's CurrentInstanceId
+	local metadata = activeEgg.nestModel:FindFirstChild("Metadata")
+	if metadata then
+		local currentInstanceId = metadata:FindFirstChild("CurrentInstanceId") :: StringValue?
+		if currentInstanceId then
+			currentInstanceId.Value = ""
+		end
+	end
+
 	-- Notify client
-	Remotes.EggCollected:FireClient(player, eggData.id, activeEgg.eggData)
+	Remotes.EggCollected:FireClient(player, eggId, activeEgg.eggData)
 
 	-- Show notification
 	Remotes.ShowNotification:FireClient(player, {
@@ -290,13 +335,13 @@ function EggSystem.StartHatching(player: Player, eggId: string)
 	end
 end
 
--- Hatch egg
+-- Hatch egg - uses stored typeId for reliable creature pool lookup
 function EggSystem.HatchEgg(player: Player, egg: Types.EggData)
 	local playerData = PlayerDataManager.GetPlayerData(player)
 	if not playerData then return end
 
-	-- Determine creature
-	local eggInfo = EggData.GetEgg(egg.name:gsub(" ", "_"):lower())
+	-- Determine creature using stored typeId (reliable) instead of name parsing
+	local eggInfo = egg.typeId and EggData.GetEgg(egg.typeId) or EggData.GetEgg(egg.name:gsub(" ", "_"):lower())
 	local creaturePool = eggInfo and eggInfo.creaturePool or { "fluffhop" }
 	local creatureId = creaturePool[math.random(1, #creaturePool)]
 
@@ -365,6 +410,103 @@ end
 -- Get all active eggs
 function EggSystem.GetAllActiveEggs()
 	return activeEggs
+end
+
+-- Return egg to nest (fast respawn) - called when player dies, egg stolen, etc.
+function EggSystem.ReturnEggToNest(eggData: Types.EggData, reason: string?)
+	if not eggData then return end
+
+	local nest = nil
+	local nestsFolder = Workspace:FindFirstChild("EggNests")
+	if nestsFolder then
+		for _, n in ipairs(nestsFolder:GetChildren()) do
+			local metadata = n:FindFirstChild("Metadata")
+			if metadata then
+				local currentInstanceId = metadata:FindFirstChild("CurrentInstanceId") :: StringValue?
+				if currentInstanceId and currentInstanceId.Value == eggData.id then
+					nest = n
+					break
+				end
+				-- Also check by typeId if instanceId not found
+				local nestEggId = metadata:FindFirstChild("EggId") :: StringValue?
+				if nestEggId and nestEggId.Value == eggData.typeId then
+					nest = n
+				end
+			end
+		end
+	end
+
+	if nest then
+		local base = nest:FindFirstChild("Base") :: BasePart?
+		local eggVisual = nest:FindFirstChild("EggVisual") :: BasePart?
+		local metadata = nest:FindFirstChild("Metadata")
+
+		if base and eggVisual and metadata then
+			-- Reset visual
+			eggVisual.Transparency = 0
+			local eggInfo = EggData.GetEgg(eggData.typeId or "")
+			if eggInfo then
+				eggVisual.Color = Constants.RARITY_COLORS[eggInfo.rarity] or Color3.new(1, 1, 1)
+			end
+
+			-- Re-enable prompt with new instanceId
+			local prompt = base:FindFirstChild("ProximityPrompt") :: ProximityPrompt?
+			if prompt then
+				prompt.Enabled = true
+				local instanceIdValue = prompt:FindFirstChild("InstanceId") :: StringValue?
+				if not instanceIdValue then
+					instanceIdValue = Instance.new("StringValue")
+					instanceIdValue.Name = "InstanceId"
+					instanceIdValue.Parent = prompt
+				end
+				instanceIdValue.Value = "" -- Will be set on respawn
+			end
+
+			-- Set FAST respawn timer (e.g., 10 seconds)
+			local respawnTime = metadata:FindFirstChild("RespawnTime") :: NumberValue?
+			if respawnTime then
+				respawnTime.Value = tick() + FAST_RESPAWN_DELAY
+			end
+
+			-- Clear current instance
+			local currentInstanceId = metadata:FindFirstChild("CurrentInstanceId") :: StringValue?
+			if currentInstanceId then
+				currentInstanceId.Value = ""
+			end
+
+			print(`[EggSystem] Egg returned to nest (fast respawn in {FAST_RESPAWN_DELAY}s): {eggData.name} - {reason or "unknown"}`)
+		end
+	else
+		-- No nest found, just trigger normal spawn loop to handle it
+		print(`[EggSystem] No nest found for returned egg {eggData.name}, will respawn naturally`)
+	end
+end
+
+-- Alias used by ChaserSystem when a chaser knocks an egg loose
+function EggSystem.RespawnEggAtNest(eggData: Types.EggData, biomeId: number?)
+	EggSystem.ReturnEggToNest(eggData, "chaser caught carrier")
+end
+
+-- Handle player death - return all carried eggs to nests with fast respawn
+function EggSystem.OnPlayerDied(player: Player)
+	local playerData = PlayerDataManager.GetPlayerData(player)
+	if not playerData then return end
+
+	for _, egg in ipairs(playerData.currentEggs) do
+		if egg.ownerId == player.UserId and not egg.isHatching then
+			EggSystem.ReturnEggToNest(egg, `player {player.Name} died`)
+		end
+	end
+
+	-- Clear player's eggs (non-hatching ones)
+	local eggsToKeep = {}
+	for _, egg in ipairs(playerData.currentEggs) do
+		if egg.isHatching then
+			table.insert(eggsToKeep, egg)
+		end
+	end
+	playerData.currentEggs = eggsToKeep
+	Remotes.DataUpdated:FireClient(player, playerData)
 end
 
 return EggSystem

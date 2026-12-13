@@ -88,6 +88,14 @@ local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		task.wait(1) -- Wait for character to load
 		PlayerDataManager.ApplyPlayerStats(player, character)
+
+		-- Handle character death - return eggs to nests
+		local humanoid = character:FindFirstChild("Humanoid") :: Humanoid?
+		if humanoid then
+			humanoid.Died:Connect(function()
+				EggSystem.OnPlayerDied(player)
+			end)
+		end
 	end)
 
 	-- Send initial data to client
@@ -114,9 +122,15 @@ Remotes.TrainSpeed.OnServerEvent:Connect(function(player: Player)
 	TrainingSystem.TrainSpeed(player)
 end)
 
--- Handle egg collection
+-- Handle egg collection and hatching
 Remotes.ClaimEgg.OnServerEvent:Connect(function(player: Player, eggId: string)
-	EggSystem.ClaimEgg(player, eggId)
+	-- Check if it's a hatch request (hatch_ prefix)
+	if string.sub(eggId, 1, 6) == "hatch_" then
+		local instanceId = string.sub(eggId, 7)
+		EggSystem.StartHatching(player, instanceId)
+	else
+		EggSystem.ClaimEgg(player, eggId)
+	end
 end)
 
 -- Handle stealing

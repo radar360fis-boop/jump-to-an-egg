@@ -262,7 +262,10 @@ local function createEggNest(position: Vector3, biomeId: number, eggId: string, 
 	prompt.Triggered:Connect(function(player)
 		local ReplicatedStorage = game:GetService("ReplicatedStorage")
 		local Remotes = ReplicatedStorage.Remotes
-		Remotes.ClaimEgg:FireServer(eggId)
+		-- Send the unique instanceId from the prompt's InstanceId value
+		local instanceIdValue = prompt:FindFirstChild("InstanceId") :: StringValue?
+		local instanceId = instanceIdValue and instanceIdValue.Value or eggId
+		Remotes.ClaimEgg:FireServer(instanceId)
 	end)
 
 	-- Store metadata

@@ -18,6 +18,8 @@ local StealingSystem = {}
 local stealAttempts: { [Player]: { target: Player, startTime: number, channelTime: number } } = {}
 local stealCooldowns: { [Player]: number } = {}
 
+local EggSystem = require(script.Parent.EggSystem)
+
 -- Initialize
 function StealingSystem.Initialize()
 	print("[StealingSystem] Initializing...")
@@ -251,6 +253,9 @@ function StealingSystem.CompleteSteal(thief: Player)
 		stolenEgg.ownerId = thief.UserId
 
 		PlayerDataManager.AddEgg(thief, stolenEgg)
+
+		-- Return stolen egg to its original nest with FAST respawn (10s)
+		EggSystem.ReturnEggToNest(stolenEgg, `stolen by {thief.Name}`)
 
 		thiefData.totalStealsSuccessful += 1
 		targetData.totalStealsFailed += 1

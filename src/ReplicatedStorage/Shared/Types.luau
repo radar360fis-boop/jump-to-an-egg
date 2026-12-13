@@ -54,7 +54,7 @@ export type PlayerData = {
 }
 
 export type EggData = {
-	id: string,
+	id: string, -- Unique instance ID for this spawn
 	name: string,
 	rarity: Rarity,
 	biome: number,
@@ -67,6 +67,7 @@ export type EggData = {
 	ownerId: number?,
 	isStolen: boolean,
 	stolenFrom: number?,
+	typeId: string?, -- EggData ID (e.g., "meadow_common") for reliable hatch lookup
 }
 
 export type CreatureData = {

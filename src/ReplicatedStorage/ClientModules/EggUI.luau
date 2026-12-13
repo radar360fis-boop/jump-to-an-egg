@@ -19,6 +19,7 @@ local playerGui: PlayerGui?
 local eggUI: Frame?
 local eggSlots: { Frame } = {}
 local selectedEggId: string?
+local currentEggsData: { any } = {}
 
 -- Initialize
 function EggUI.Initialize()
@@ -92,6 +93,10 @@ function EggUI.CreateUI(parent: Frame)
 			Remotes.ClaimEgg:FireServer("hatch_" .. selectedEggId)
 		end
 	end)
+
+	-- Listen for server hatch start remote (ClaimEgg with hatch_ prefix handled server-side)
+	-- Actually the server uses ClaimEgg for both collect and hatch (with hatch_ prefix)
+	-- But we should have a separate remote for clarity. For now, keep as-is.
 
 	-- Info panel
 	local infoPanel = Instance.new("Frame")
@@ -233,12 +238,19 @@ function EggUI.SelectSlot(index: number)
 		end
 	end
 
-	selectedEggId = nil -- Would be set from data
+	-- Set selectedEggId from the egg data at this index
+	if currentEggsData[index] then
+		selectedEggId = currentEggsData[index].id
+	else
+		selectedEggId = nil
+	end
 end
 
 -- Update egg display from player data
 function EggUI.UpdateEggs(currentEggs: { any }, maxSlots: number)
 	if not eggUI then return end
+
+	currentEggsData = currentEggs -- Store for selection reference
 
 	for i = 1, 6 do
 		local slot = eggSlots[i]
